@@ -1,0 +1,3 @@
+include packages.json
+recursive-include examples *.rt *.rbx *.json
+recursive-include rattlebench *.html

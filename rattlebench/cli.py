@@ -15,6 +15,7 @@ from .audit import diff, lock, read, scan
 from .emit import export
 from .language import execute, load_program, parse_program, source
 from .model import Model, digest, need
+from .rattle import replace_body
 from .report import report
 
 
@@ -25,6 +26,7 @@ def save(path, data):
 
 
 def program_output(path, data):
+    need(not path or path.suffix != ".rt", "Use .rbx or JSON for models, or emit a crate")
     if path and path.suffix == ".rbx":
         text = source(data)
         need(
@@ -159,7 +161,13 @@ def run(a):
             result["evidence"] = checked(Model(result["program"]), a.engine, a.upstream)
             if result["evidence"]["exit"] != 0:
                 return result, True
-        save(a.out, program_output(a.out, result["program"]))
+        if a.out and a.out.suffix == ".rt":
+            need(a.input.suffix == ".rt", "Use emit to translate to Rattle")
+            text = replace_body(a.input.read_bytes().decode("utf8"), result["program"])
+            with a.out.open("xb") as f:
+                f.write(text.encode("utf8"))
+        else:
+            save(a.out, program_output(a.out, result["program"]))
         return result, False
     if a.cmd == "emit":
         export(m, a.out, a.upstream)

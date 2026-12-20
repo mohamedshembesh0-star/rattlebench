@@ -33,6 +33,10 @@ def parse_program(text):
 
 
 def load_program(path):
+    if path.suffix == ".rt":
+        from .rattle import import_source
+
+        return import_source(path.read_bytes().decode("utf8"))
     if path.suffix == ".rbx":
         return parse_program(path.read_text(encoding="utf8"))
     return read(path)

@@ -39,6 +39,8 @@ jobs:
       - run: |
           ulimit -s 65536
           rattlebench verify examples/add.json --engine antt --upstream upstream
+          rattlebench repair examples/debit.rt --engine antt --upstream upstream -o fixed.rt
+          rattlebench verify fixed.rt --engine antt --upstream upstream
           for name in subtract difference; do
             rattlebench repair examples/$name.json --engine antt --upstream upstream -o $name.json
             rattlebench verify $name.json --engine antt --upstream upstream

@@ -1,0 +1,6 @@
+#[total]
+pub fn debit(balance: u8, amount: u8) -> u8
+    ensures { result ≡ balance - amount }
+{
+    balance - amount
+}
