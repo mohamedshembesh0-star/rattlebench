@@ -135,7 +135,7 @@ def diff(old, new):
     ]
 
 
-def lock(manifest):
+def lock(manifest, validate=None):
     manifest = Path(manifest)
     config = read(manifest)
     need(
@@ -161,7 +161,8 @@ def lock(manifest):
         active.add(name)
         entry = config["packages"][name]
         need(
-            set(entry) == {"path", "deps"}
+            set(entry) in ({"path", "deps"}, {"path", "deps", "models"})
+            and type(entry.get("models", [])) is list
             and type(entry["deps"]) is list
             and isinstance(entry["path"], str),
             "Bad package entry",
@@ -172,6 +173,13 @@ def lock(manifest):
         snapshot = scan(root)
         violations.extend([[name, *item] for item in snapshot["notes"] if item[2] in deny])
         record = {"path": entry["path"], "dependencies": deps, "sha256": snapshot["sha256"]}
+        models = {}
+        for path in entry.get("models", []):
+            need(path in snapshot["files"] and validate is not None, f"Invalid model path {path}")
+            models[path] = validate(root / path)
+        if models:
+            need(snapshot["sha256"] == scan(root)["sha256"], "Package changed during validation")
+            record["models"] = models
         entries[name] = {**record, "closure": digest(record)}
         active.remove(name)
         return entries[name]["closure"]

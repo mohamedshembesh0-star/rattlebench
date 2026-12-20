@@ -1,0 +1,10 @@
+{
+  "packages": {
+    "arithmetic": {
+      "path": "examples",
+      "deps": [],
+      "models": ["debit.rbx", "add.json"]
+    }
+  },
+  "deny": ["foreign", "unknown", "skipped", "vacuous", "axiom"]
+}

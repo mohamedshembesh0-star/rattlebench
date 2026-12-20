@@ -109,3 +109,84 @@ def test_cli(tmp_path, capsys):
     assert main(["emit", str(new), "-o", str(tmp_path / "crate")]) == 0
     assert json.loads((tmp_path / "crate/program.json").read_text()) == read(new)
     assert main(["check", str(tmp_path / "missing")]) == 1
+
+
+def test_text_workflow(tmp_path):
+    draft = tmp_path / "draft.rbx"
+    fixed = tmp_path / "fixed.rbx"
+    assert main(["infer", "examples/draft.rbx", "-o", str(draft)]) == 0
+    assert main(["repair", str(draft), "-o", str(fixed)]) == 0
+    assert main(["check", str(fixed)]) == 0
+    assert main(["run", str(fixed), "3", "10"]) == 0
+    assert main(["run", str(fixed), "-1", "0"]) == 1
+
+
+def test_concrete():
+    from rattlebench.language import execute, load_program
+
+    m = Model(load_program(Path("examples/debit.rbx")))
+    for x in range(256):
+        for y in range(256):
+            assert execute(m, [x, y]) == max(0, x - y)
+    with pytest.raises(ValueError):
+        execute(Model(example("subtract")), [0, 1])
+    with pytest.raises(ValueError):
+        execute(Model(example("add")), [2**32 - 1, 1])
+
+
+def test_refuse_external_failure(tmp_path, monkeypatch):
+    from rattlebench import cli
+
+    monkeypatch.setattr(cli, "checked", lambda *args: {"exit": 1, "log": "rejected"})
+    target = tmp_path / "bad.json"
+    assert (
+        main(
+            [
+                "repair",
+                "examples/difference.json",
+                "-o",
+                str(target),
+                "--upstream",
+                "here",
+                "--engine",
+                "antt",
+            ]
+        )
+        == 2
+    )
+    assert not target.exists()
+    assert (
+        main(
+            [
+                "lock",
+                "packages.json",
+                "--save",
+                str(target),
+                "--upstream",
+                "here",
+                "--engine",
+                "antt",
+            ]
+        )
+        == 1
+    )
+    assert not target.exists()
+
+
+def test_model_lock(tmp_path):
+    baseline = tmp_path / "base"
+    assert main(["lock", "packages.json", "--save", str(baseline)]) == 0
+    assert main(["lock", "packages.json", "--baseline", str(baseline)]) == 0
+    assert len(read(baseline)["packages"]["arithmetic"]["models"]) == 2
+
+
+def test_lsp_failure():
+    from rattlebench.editor import diagnostics
+
+    d = list(
+        diagnostics(
+            "file:///example.rbx", "fn debit(a,b) -> u8\n ensures result == a - b\n return a - b"
+        )
+    )
+    assert d[0]["range"]["start"]["line"] == 2
+    assert d[0]["code"] == "overflow_or_underflow"

@@ -13,7 +13,8 @@ import z3
 
 from .audit import diff, lock, read, scan
 from .emit import export
-from .model import Model, need
+from .language import execute, load_program, parse_program, source
+from .model import Model, digest, need
 from .report import report
 
 
@@ -21,6 +22,17 @@ def save(path, data):
     if path:
         with path.open("x", encoding="utf8") as f:
             f.write(data if isinstance(data, str) else json.dumps(data, indent=2) + "\n")
+
+
+def program_output(path, data):
+    if path and path.suffix == ".rbx":
+        text = source(data)
+        need(
+            parse_program(text) == dict({"bits": 8}, **data),
+            "Cannot losslessly serialize as .rbx. Use JSON",
+        )
+        return text
+    return data
 
 
 def checked(m, engine, root):
@@ -52,6 +64,7 @@ def checked(m, engine, root):
         )
         return dict(
             engine=engine,
+            model_sha256=digest(m.data),
             scope="arithmetic lemmas" if engine == "antt" else "Rattle library build",
             contract=m.lock,
             exit=run.returncode,
@@ -65,6 +78,7 @@ def parser():
     for name, helptext in [
         ("infer", "Draft a contract from examples"),
         ("critique", "Find weak or impossible contracts"),
+        ("run", "Interpret a program on specified integer inputs"),
         ("check", "Find errors in a contract and body"),
         ("repair", "Synthesize a checked replacement body"),
         ("emit", "Export a checked model to Rattle, AnTT, C and WAT"),
@@ -74,6 +88,8 @@ def parser():
     ]:
         sub = commands.add_parser(name, help=helptext)
         sub.add_argument("input", type=Path)
+        if name == "run":
+            sub.add_argument("values", nargs="+", type=int)
         if name in ("infer", "repair", "emit"):
             sub.add_argument("-o", "--out", type=Path, required=name == "emit")
         if name in ("review", "lock"):
@@ -81,15 +97,20 @@ def parser():
             sub.add_argument("--save", type=Path)
         if name == "review":
             sub.add_argument("--html", type=Path)
-        if name in ("emit", "verify"):
+        if name in ("emit", "verify", "repair", "lock"):
             sub.add_argument("--upstream", type=Path, required=name == "verify")
-        if name == "verify":
-            sub.add_argument("--engine", choices=["antt", "bazel"], required=True)
+        if name in ("verify", "repair", "lock"):
+            sub.add_argument("--engine", choices=["antt", "bazel"], required=name == "verify")
     commands.add_parser("lsp", help="Serve editor diagnostics over standard I/O")
     return p
 
 
 def run(a):
+    if a.cmd in ("repair", "lock"):
+        need(
+            bool(a.upstream) == bool(a.engine),
+            "Set both --upstream and --engine for external checks",
+        )
     if a.cmd == "review":
         for out in (a.save, a.html):
             need(
@@ -103,19 +124,42 @@ def run(a):
             save(a.html, report(tree, changes))
         return dict(proof="unknown", changes=changes, **tree), bool(changes)
     if a.cmd == "lock":
-        current = lock(a.input)
+
+        def validate(path):
+            m = Model(load_program(path))
+            need(
+                m.body is not None and not m.critique() and not m.failure(m.body),
+                f"Model rejected: {path}",
+            )
+            if a.engine:
+                result = checked(m, a.engine, a.upstream)
+                need(result["exit"] == 0, result["log"])
+            return dict(model=digest(m.data), contract=m.lock, engine=a.engine or "z3")
+
+        current = lock(a.input, validate)
+        if a.engine:
+            need(
+                all(entry.get("models") for entry in current["packages"].values()),
+                "List models for each package when requiring an external checker",
+            )
         changed = a.baseline is not None and current != read(a.baseline)
         if not current["violations"]:
             save(a.save, current)
         return dict(changed=changed, **current), bool(changed or current["violations"])
-    m = Model(read(a.input))
+    m = Model(load_program(a.input))
+    if a.cmd == "run":
+        return {"result": execute(m, a.values)}, False
     if a.cmd == "infer":
         proposal = m.infer()
-        save(a.out, proposal)
+        save(a.out, program_output(a.out, proposal))
         return dict(draft=proposal, approval_required=True), False
     if a.cmd == "repair":
         result = m.repair()
-        save(a.out, result["program"])
+        if a.engine:
+            result["evidence"] = checked(Model(result["program"]), a.engine, a.upstream)
+            if result["evidence"]["exit"] != 0:
+                return result, True
+        save(a.out, program_output(a.out, result["program"]))
         return result, False
     if a.cmd == "emit":
         export(m, a.out, a.upstream)
