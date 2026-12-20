@@ -1,0 +1,8 @@
+{
+  "name": "distance",
+  "bits": 8,
+  "args": ["x", "y"],
+  "ensures": "result == max(x, y) - min(x, y)",
+  "examples": [[0, 255, 255], [3, 3, 0], [9, 2, 7]],
+  "body": "x - y"
+}

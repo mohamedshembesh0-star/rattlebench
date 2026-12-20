@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rattlebench"
+version = "0.1.0"
+description = "Counterexamples, contract synthesis and assumption review for Rattle"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["z3-solver>=4.13,<6"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "wasmtime>=29", "ruff>=0.12"]
+
+[project.scripts]
+rattlebench = "rattlebench.cli:main"
+
+[tool.setuptools]
+packages = ["rattlebench"]
+
+[tool.setuptools.package-data]
+rattlebench = ["*.html"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

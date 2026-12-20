@@ -1,0 +1,1 @@
+{"name":"add","bits":32,"args":["x","y"],"requires":"x + y <= 4294967295","ensures":"result == x + y","body":"x + y"}

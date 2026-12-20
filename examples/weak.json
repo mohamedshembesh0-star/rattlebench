@@ -1,0 +1,1 @@
+{"name":"larger","bits":32,"args":["x","y"],"ensures":"result >= x and result >= y","oracle":"max(x, y)","body":"max(x, y)"}

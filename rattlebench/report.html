@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Rattlebench · Source review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 5vw 6rem;max-width:1380px;color:#192637;background:#f9fbfe;font:16px/1.5 system-ui,sans-serif}
+header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:22px 0;border-bottom:1px solid #becada}b{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.7px}svg{width:28px;color:#2248cc}
+h1{font-size:clamp(34px,5vw,65px);letter-spacing:-.065em;font-weight:650;margin:36px 0 0}p{color:#4d5e75;margin:4px 0 26px}
+aside{border-left:4px solid #d27b12;padding:6px 16px;font-weight:600}small{display:block;font-weight:400;color:#4d5e75}
+code,input,td,output{font:14px/1.6 ui-monospace,Menlo,monospace}
+nav{margin:24px 0 12px}div{display:flex;gap:4px;flex-wrap:wrap}button,input{color:inherit;background:white;border:1px solid #bac6d8;border-radius:5px;padding:8px 13px}button{font:inherit;cursor:pointer}button[aria-pressed=true]{background:#1f43c0;color:white;border-color:#1f43c0}button:hover{border-color:#1f43c0}input{width:min(310px,100%)}:focus-visible{outline:3px solid #5b82ff;outline-offset:2px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}th,td{text-align:left;padding:13px 10px;overflow-wrap:anywhere;vertical-align:top;border-bottom:1px solid #d8e0ec}th{background:#e8eef8;font-size:14px}th:first-child{width:16%}th:nth-child(2){width:31%}td:first-child{color:#984507;font-weight:bold}.contract td:first-child,.dependency td:first-child,.file td:first-child{color:#2248cc}tr:hover{background:#edf3ff}output{color:#4d5e75}
+@media(max-width:680px){section{gap:0}thead{display:none}tr:not([hidden]){display:grid;grid-template-columns:1fr 2fr;border-top:1px solid #bac6d8;padding:10px 0}td{padding:4px;border:none;font-size:13px}td:last-child{grid-column:span 2}button{font-size:14px;padding:6px}}
+</style>
+<header><b><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M3 9 15 3l13 6-13 6zM3 16l12 6 13-6M3 23l12 6 13-6"/></svg>Rattlebench</b><code>Tree · @id</code></header>
+<main><section><div style="display:block"><h1>Source review</h1><p>@count files scanned · @changes changes reported</p></div><aside>Proof status unknown<small>Static scan of the selected tree</small></aside></section>
+<nav aria-label="Filter findings"><div><button aria-pressed="true" data-group="all">All</button><button data-group="risk">Assumptions</button><button data-group="contract">Contracts</button><button data-group="changed">Changes</button><button data-group="file">File hashes</button></div><input type="search" aria-label="Search rows" placeholder="Search paths or findings"></nav>
+<output aria-live="polite"></output><table><thead><tr><th>Kind</th><th>Location</th><th>Detail</th></tr></thead><tbody>@rows</tbody></table>
+<p>Build macros and external dependencies may add assumptions. Check the resolved verdict before relying on a contract.</p></main>
+<script>
+const buttons=document.querySelectorAll('button'), rows=[...document.querySelectorAll('tbody tr')], search=document.querySelector('input');
+let group='all';
+function filter(){
+ let n=0;
+ for(const row of rows){
+ const kind=row.className, match=group==='all'||group===kind||(group==='risk'&&!['contract','file','dependency','changed'].includes(kind));
+ row.hidden=!(match&&row.textContent.toLowerCase().includes(search.value.toLowerCase()));
+ if(!row.hidden)n++;
+ }
+ document.querySelector('output').textContent=n?n+' of '+rows.length+' rows':'No matching rows';
+}
+buttons.forEach(b=>b.onclick=()=>{group=b.dataset.group;buttons.forEach(el=>el.setAttribute('aria-pressed',el===b));filter()});
+search.oninput=filter;filter();
+</script></html>

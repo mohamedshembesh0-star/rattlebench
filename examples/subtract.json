@@ -1,0 +1,1 @@
+{"name":"debit","bits":8,"args":["balance","amount"],"ensures":"result == balance - amount","body":"balance - amount"}
