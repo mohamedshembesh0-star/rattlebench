@@ -21,7 +21,7 @@ rattlebench = "rattlebench.cli:main"
 packages = ["rattlebench"]
 
 [tool.setuptools.package-data]
-rattlebench = ["*.html", "*.go"]
+rattlebench = ["*.html", "*.go", "catalog.json"]
 
 [tool.ruff]
 line-length = 100

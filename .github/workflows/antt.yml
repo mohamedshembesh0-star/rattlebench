@@ -38,6 +38,10 @@ jobs:
           echo "$PWD/target/debug" >> "$GITHUB_PATH"
       - run: |
           ulimit -s 65536
+          for model in registry/*/*.rbx; do
+            echo "Checking $model"
+            rattlebench verify "$model" --engine antt --upstream upstream
+          done
           rattlebench verify examples/add.json --engine antt --upstream upstream
           rattlebench repair examples/debit.rt --engine antt --upstream upstream -o fixed.rt
           rattlebench verify fixed.rt --engine antt --upstream upstream

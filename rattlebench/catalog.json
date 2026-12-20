@@ -1,0 +1,26 @@
+{
+  "clamp@1.0.0": {
+    "revision": "70167a6b5213e90c194d29c12d6d0f65ed362293",
+    "sha256": "875eb4bc869fbd8d3dbed6f5b7084b119b1ae8dd916d41b9f83a279cea00d473",
+    "contract": "68e1a30c8ff79731bc68d91c00fe4bef90face73ac1df4267c8a7535e6060ec2",
+    "ensures": "result == min(max(value, low), high)"
+  },
+  "debit@1.0.0": {
+    "revision": "70167a6b5213e90c194d29c12d6d0f65ed362293",
+    "sha256": "96c49dc33354fd4479ddf0a1bab6bda4c937be89f57e9009efa55ed6a2c5c91e",
+    "contract": "9e807c636430c8b1aff0626187f4cccbf0fa0e4df1f6dbcd4847e7ee7edd7aa9",
+    "ensures": "result == balance - amount"
+  },
+  "distance@1.0.0": {
+    "revision": "70167a6b5213e90c194d29c12d6d0f65ed362293",
+    "sha256": "bded3c9a004c09571df434a773d433ad3f9a11013234ffcbd0f4403005408f69",
+    "contract": "4275659088d2a6486ed276dc1d1469bc81d25e3fff878405c03809fe47a71b1d",
+    "ensures": "result == max(x, y) - min(x, y)"
+  },
+  "saturate@1.0.0": {
+    "revision": "70167a6b5213e90c194d29c12d6d0f65ed362293",
+    "sha256": "a24dd19b8a18839392993d321682b2d9bce10bc36a744b3e4b6306b5d22d5549",
+    "contract": "09d4b526f13669326d59a364ef7e059a023caa23ed09a78047c72d9cb89dc422",
+    "ensures": "result == min(a + b, 65535)"
+  }
+}

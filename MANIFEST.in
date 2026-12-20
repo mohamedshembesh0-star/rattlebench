@@ -2,3 +2,5 @@ include packages.json
 recursive-include examples *.rt *.rbx *.json
 recursive-include rattlebench *.html
 recursive-include rattlebench *.go
+recursive-include registry *.rbx
+include rattlebench/catalog.json

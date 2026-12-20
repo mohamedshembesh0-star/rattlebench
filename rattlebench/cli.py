@@ -108,11 +108,20 @@ def parser():
             sub.add_argument("--upstream", type=Path, required=name == "verify")
         if name in ("verify", "repair", "lock"):
             sub.add_argument("--engine", choices=["antt", "bazel"], required=name == "verify")
+    commands.add_parser("catalog", help="List pinned public scalar modules")
+    fetch = commands.add_parser("fetch", help="Install one version after digest and model checks")
+    fetch.add_argument("key")
+    fetch.add_argument("--into", type=Path, default=Path("."))
+    fetch.add_argument("--offline", type=Path)
     commands.add_parser("lsp", help="Serve editor diagnostics over standard I/O")
     return p
 
 
 def run(a):
+    if a.cmd in ("catalog", "fetch"):
+        from .catalog import entries, fetch
+
+        return (entries() if a.cmd == "catalog" else fetch(a.key, a.into, a.offline)), False
     if a.cmd in ("repair", "lock"):
         need(
             bool(a.upstream) == bool(a.engine),

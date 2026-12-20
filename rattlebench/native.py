@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .contracts import Contract
 from .language import parse_program
 from .model import Model, need
 
@@ -178,7 +179,7 @@ class Unit:
                 continue
             need(
                 isinstance(n, (ast.ClassDef, ast.FunctionDef))
-                and not n.decorator_list
+                and (isinstance(n, ast.FunctionDef) or not n.decorator_list)
                 and not getattr(n, "type_params", []),
                 "Expected import, struct or fn",
             )
@@ -243,6 +244,22 @@ class Unit:
             need(not self.vars and not ret, "main takes no arguments and returns void")
         params = ",".join("v_" + k + " " + v for k, v in self.vars.items())
         self.lines.append(f"func {key}({params}) {ret} {{")
+        if n.decorator_list:
+            need(
+                ret == "int64" and all(t == "int64" for t in self.vars.values()),
+                "Checked functions take and return int",
+            )
+            contract = Contract(n)
+            self.app.models[self.path.name + "::" + n.name] = contract.check()
+            pre = contract.clauses.get("requires")
+            if pre is not None:
+                self.lines.append(
+                    "require("
+                    + self.expr(pre)[0]
+                    + ", "
+                    + quoted(n.name + " precondition failed")
+                    + ")"
+                )
         self.block(n.body)
         self.lines.append("}")
 
@@ -284,7 +301,7 @@ class Unit:
                 if n.msg
                 else quoted(f"assertion failed at {self.path.name}:{self.line}")
             )
-            emit("require(" + self.expr(n.test)[0] + "," + msg + ")")
+            emit("if !(" + self.expr(n.test)[0] + ") { require(false," + msg + ") }")
         elif isinstance(n, (ast.If, ast.While)):
             loop = isinstance(n, ast.While)
             need(not loop or not n.orelse, "Loop else unsupported")
@@ -372,6 +389,13 @@ class Unit:
         if isinstance(n, ast.Call):
             return self.call(n)
         if isinstance(n, ast.UnaryOp):
+            if (
+                isinstance(n.op, ast.USub)
+                and isinstance(n.operand, ast.Constant)
+                and n.operand.value == 2**63
+                and type(n.operand.value) is int
+            ):
+                return "int64(-9223372036854775808)", "int64"
             x, t = self.expr(n.operand)
             if isinstance(n.op, ast.Not):
                 return "(!" + x + ")", "bool"
