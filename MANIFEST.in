@@ -4,3 +4,4 @@ recursive-include rattlebench *.html
 recursive-include rattlebench *.go
 recursive-include registry *.rbx
 include rattlebench/catalog.json
+recursive-include docs *.md

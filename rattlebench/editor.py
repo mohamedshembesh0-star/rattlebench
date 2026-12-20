@@ -1,10 +1,13 @@
 """Minimal LSP server for full-document .rt, .rs and BUILD file diagnostics."""
 
+import ast
 import json
+import re
 
 import z3
 
 from .audit import build_notes, source_notes
+from .contracts import Contract
 from .language import parse_program
 from .model import Model
 from .native import is_app, parse_app
@@ -16,7 +19,14 @@ def program_notes(text):
         return
     try:
         if is_app(text):
-            parse_app(text)
+            tree = parse_app(text)
+            for fn in tree.body:
+                if isinstance(fn, ast.FunctionDef) and fn.decorator_list:
+                    try:
+                        Contract(fn).check()
+                    except (ValueError, TypeError, KeyError, z3.Z3Exception) as e:
+                        match = re.search(r"line (\d+)", str(e))
+                        yield int(match[1]) if match else fn.lineno, "contract-error", str(e)
             return
         m = Model(parse_program(text))
         issues = m.critique()
@@ -29,7 +39,7 @@ def program_notes(text):
             )
             yield line, kind, kind.replace("_", " ") + " " + json.dumps(info)
     except (SyntaxError, ValueError, TypeError, KeyError, RecursionError, z3.Z3Exception) as e:
-        yield 1, "invalid", str(e)
+        yield getattr(e, "lineno", 1) or 1, "invalid", str(e)
 
 
 def rattle_notes(text):

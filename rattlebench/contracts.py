@@ -1,4 +1,4 @@
-"""Path-sensitive checking of opt-in signed integer functions with no loops or calls."""
+"""Path-sensitive checking of opt-in signed integer functions and annotated while loops."""
 
 import ast
 import operator
@@ -42,12 +42,15 @@ class Contract:
         self.original = {a.arg: z.Int(a.arg) for a in node.args.args}
         need("result" not in self.original, "Reserved result name")
         self.paths = 0
+        self.heads = {}
+        self.loops = 0
         self.obligations = 0
 
     def prove(self, path, claim, line, detail):
         self.obligations += 1
         need(self.obligations <= 512, "Contract exceeded the verification budget")
-        witness = solve(z.And(path, z.Not(claim)), self.original)
+        need(z.is_bool(claim), "Expected a boolean condition")
+        witness = solve(z.And(path, z.Not(claim)), {**self.original, **self.heads})
         if witness is not None:
             raise ValueError(f"{self.fn.name} line {line}: {detail} for {witness}")
 
@@ -91,12 +94,76 @@ class Contract:
         self.prove(path, bounded(value), n.lineno, "integer overflow")
         return value
 
+    def loop(self, n, env, path):
+        """Show initiation and preservation at an arbitrary loop head, then use its exit fact."""
+
+        def marker(i, name):
+            need(
+                len(n.body) > i and isinstance(n.body[i], ast.Expr),
+                f"Unsupported checked loop without {name}",
+            )
+            call = n.body[i].value
+            need(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == name
+                and len(call.args) == 1
+                and not call.keywords,
+                f"Expected {name}(...)",
+            )
+            return call.args[0]
+
+        inv, measure = marker(0, "invariant"), marker(1, "decreases")
+        steps = n.body[2:]
+        need(steps and not n.orelse, "Expected loop body without else")
+        changed = set()
+        for step in steps:
+            need(
+                isinstance(step, ast.Assign)
+                and len(step.targets) == 1
+                and isinstance(step.targets[0], ast.Name),
+                "Checked loops accept simple assignments",
+            )
+            var = step.targets[0].id
+            need(var in env and z.is_int(env[var]), "Assign an existing integer")
+            changed.add(var)
+        self.prove(path, self.expr(inv, env, path), n.lineno, "invariant fails on entry")
+        self.loops += 1
+        head = dict(env)
+        for k in sorted(changed):
+            head[k] = z.FreshInt(k)
+            self.heads[f"loop{self.loops}.{k}"] = head[k]
+        domain = z.And(path, *[bounded(head[k]) for k in changed])
+        # Only reachable heads matter. Safety of the invariant follows from entry
+        # and preservation, so evaluate its predicate symbolically before assuming it.
+        predicate = self.expr(inv, head, z.BoolVal(False))
+        valid = z.And(domain, predicate)
+        test = self.expr(n.test, head, valid)
+        running = z.And(valid, test)
+        rank = self.expr(measure, head, running)
+        need(z.is_int(rank), "Use an integer measure")
+        self.prove(running, rank >= 0, n.lineno, "negative termination measure")
+        after = dict(head)
+        for step in steps:
+            after[step.targets[0].id] = self.expr(step.value, after, running)
+        self.prove(running, self.expr(inv, after, running), n.lineno, "invariant not preserved")
+        self.prove(
+            running,
+            self.expr(measure, after, running) < rank,
+            n.lineno,
+            "measure does not decrease",
+        )
+        return head, z.And(valid, z.Not(test))
+
     def walk(self, stmts, env, path):
         self.paths += 1
         need(self.paths <= 256, "Too many contract branches")
         if solve(path, self.original) is None:
             return
         for i, n in enumerate(stmts):
+            if isinstance(n, ast.While):
+                env, path = self.loop(n, env, path)
+                continue
             if isinstance(n, ast.If):
                 pred = self.expr(n.test, env, path)
                 self.walk(n.body + stmts[i + 1 :], dict(env), z.And(path, pred))
@@ -138,5 +205,6 @@ class Contract:
         return dict(
             contract=digest({k: ast.dump(v) for k, v in self.clauses.items()}),
             obligations=self.obligations,
+            loop_checks=self.loops,
             scope="signed integer paths",
         )

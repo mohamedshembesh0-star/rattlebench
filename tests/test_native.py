@@ -101,3 +101,22 @@ def test_cycle(tmp_path):
     p.write_text("import app\nfn main():\n    print(1)")
     with pytest.raises(ValueError, match="Circular"):
         translate(p)
+
+
+def test_recover(tmp_path):
+    p = compile_run(
+        tmp_path,
+        """fn main():
+    for s in args():
+        n: Result[int] = try_int(s)
+        if ok(n):
+            print(value(n))
+        else:
+            print(len(error(n)) > 0)
+    file: Result[str] = try_read("absent.txt")
+    print(ok(file))
+""",
+        "0042",
+        "bad",
+    )
+    assert p.stdout.split() == ["42", "true", "false"]

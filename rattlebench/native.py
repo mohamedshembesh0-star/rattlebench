@@ -19,6 +19,8 @@ BUILTINS = {
     "text": ("asText", "string"),
     "parse_int": ("number", "int64"),
     "read": ("readText", "string"),
+    "try_read": ("attemptRead", "outcome[string]"),
+    "try_int": ("attemptInt", "outcome[int64]"),
     "save": ("saveText", ""),
     "lines": ("stdinLines", "[]string"),
     "words": ("words", "[]string"),
@@ -144,6 +146,8 @@ class Unit:
         if isinstance(n, ast.Name) and n.id in TYPES:
             return TYPES[n.id]
         if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name):
+            if n.value.id == "Result":
+                return "outcome[" + self.type(n.slice) + "]"
             if n.value.id == "list":
                 return "[]" + self.type(n.slice)
             if n.value.id == "dict" and isinstance(n.slice, ast.Tuple):
@@ -190,6 +194,12 @@ class Unit:
                 and n.name
                 not in (
                     "args",
+                    "ok",
+                    "value",
+                    "error",
+                    "Result",
+                    "invariant",
+                    "decreases",
                     "len",
                     "get",
                     "keys",
@@ -244,6 +254,7 @@ class Unit:
             need(not self.vars and not ret, "main takes no arguments and returns void")
         params = ",".join("v_" + k + " " + v for k, v in self.vars.items())
         self.lines.append(f"func {key}({params}) {ret} {{")
+        self.checked = bool(n.decorator_list)
         if n.decorator_list:
             need(
                 ret == "int64" and all(t == "int64" for t in self.vars.values()),
@@ -306,7 +317,21 @@ class Unit:
             loop = isinstance(n, ast.While)
             need(not loop or not n.orelse, "Loop else unsupported")
             emit(("for " if loop else "if ") + self.expr(n.test)[0] + " {")
-            self.block(n.body)
+            if loop and self.checked:
+                need(
+                    len(n.body) >= 3
+                    and all(
+                        isinstance(a, ast.Expr)
+                        and isinstance(a.value, ast.Call)
+                        and isinstance(a.value.func, ast.Name)
+                        and a.value.func.id == key
+                        for a, key in zip(n.body, ("invariant", "decreases"))
+                    ),
+                    "Checked loops need invariant and decreases",
+                )
+                self.block(n.body[2:])
+            else:
+                self.block(n.body)
             if n.orelse:
                 emit("} else {")
                 self.block(n.orelse)
@@ -422,6 +447,15 @@ class Unit:
     def call(self, n):
         need(not n.keywords, "Only positional arguments")
         name = n.func.id if isinstance(n.func, ast.Name) else ""
+        if name in ("ok", "value", "error"):
+            (obj,) = n.args
+            expr, t = self.expr(obj)
+            need(t.startswith("outcome["), "Expected a Result")
+            if name == "ok":
+                return "(" + expr + ".err == nil)", "bool"
+            if name == "error":
+                return expr + ".message()", "string"
+            return expr + ".get()", t[8:-1]
         if name == "decode":
             typ, text = n.args
             t = self.type(typ)
@@ -434,7 +468,7 @@ class Unit:
         args = ",".join(x for x, _ in parts)
         if name == "args":
             need(not args, "args takes no parameters")
-            return "os.Args[1:]", "[]string"
+            return "slices.Clone(os.Args[1:])", "[]string"
         if name == "len":
             need(len(parts) == 1, "len expects one argument")
             return f"int64(len({args}))", "int64"

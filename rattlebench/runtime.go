@@ -162,3 +162,29 @@ func natMax(a, b *big.Int) *big.Int {
 	}
 	return b
 }
+
+type outcome[T any] struct {
+	item T
+	err  error
+}
+
+func (r outcome[T]) get() T {
+	if r.err != nil {
+		panic(r.err)
+	}
+	return r.item
+}
+func (r outcome[T]) message() string {
+	if r.err == nil {
+		return ""
+	}
+	return r.err.Error()
+}
+func attemptRead(path string) outcome[string] {
+	bytes, err := os.ReadFile(path)
+	return outcome[string]{string(bytes), err}
+}
+func attemptInt(text string) outcome[int64] {
+	n, err := strconv.ParseInt(text, 10, 64)
+	return outcome[int64]{n, err}
+}

@@ -44,3 +44,34 @@ def test_mutation(tmp_path):
 def test_bad(tmp_path, claim, body, reason):
     with pytest.raises(ValueError, match=reason):
         check(tmp_path, claim + "\nfn f(x: int) -> int:\n    " + body)
+
+
+def test_triangle(capfd):
+    assert main(["run", "examples/triangle.rbx", "0", "7", "1000000"]) == 0
+    assert capfd.readouterr().out.split() == ["0", "28", "500000500000"]
+
+
+@pytest.mark.parametrize(
+    "bad,reason",
+    [
+        ("i = i", "measure does not decrease"),
+        ("i = i + 2", "invariant not preserved"),
+    ],
+)
+def test_bad_loops(tmp_path, bad, reason):
+    p = tmp_path / "loop.rbx"
+    text = Path("examples/triangle.rbx").read_text().replace("i = i + 1", bad)
+    if bad == "i = i":
+        text = text.replace("acc = acc + i", "acc = acc")
+    p.write_text(text)
+    with pytest.raises(ValueError, match=reason):
+        translate(p)
+
+
+def test_editor():
+    from rattlebench.editor import diagnostics
+
+    broken = Path("examples/checked.rbx").read_text().replace("return -x", "return x")
+    rows = list(diagnostics("file:///test.rbx", broken))
+    assert rows[0]["code"] == "contract-error"
+    assert rows[0]["range"]["start"]["line"] == 4
