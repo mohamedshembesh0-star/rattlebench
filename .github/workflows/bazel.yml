@@ -1,0 +1,64 @@
+name: Bazel integration
+on:
+  workflow_dispatch:
+    inputs:
+      compiler_run:
+        description: Optional Linux compiler run ID. Leave blank for target analysis only.
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: anthropics/rattle
+          ref: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          path: upstream
+          persist-credentials: false
+          sparse-checkout: |
+            rattle
+            x86-model
+            antt/crates
+            antt/lib
+            antt/tools
+            antt/port
+            antt/kernels
+            antt/third_party
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - name: Analyze an exported Rattle package before executing the compiler
+        run: |
+          rattlebench emit examples/debit.rbx --upstream upstream -o analysis
+          cd analysis
+          bazel build --nobuild //:generated
+      - name: Require this repository's manual bootstrap on main
+        if: inputs.compiler_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.compiler_run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name == $repo and .head_branch == "main" and .event == "workflow_dispatch" and .path == ".github/workflows/compiler.yml"'
+      - uses: actions/download-artifact@v4
+        if: inputs.compiler_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.compiler_run }}
+          name: rattle-linux-x86-64
+          path: upstream/rattle/build
+      - name: Build and execute
+        if: inputs.compiler_run != ''
+        run: |
+          chmod +x upstream/rattle/build/rattle
+          bash ci/integration.sh
