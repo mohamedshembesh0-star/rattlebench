@@ -15,6 +15,7 @@ from .audit import diff, lock, read, scan
 from .emit import export
 from .language import execute, load_program, parse_program, source
 from .model import Model, digest, need
+from .native import compile_app, is_app
 from .rattle import replace_body
 from .report import report
 
@@ -80,7 +81,8 @@ def parser():
     for name, helptext in [
         ("infer", "Draft a contract from examples"),
         ("critique", "Find weak or impossible contracts"),
-        ("run", "Interpret a program on specified integer inputs"),
+        ("run", "Run a trusted application or interpret a scalar function"),
+        ("build", "Compile a native application with Go 1.22+"),
         ("check", "Find errors in a contract and body"),
         ("repair", "Synthesize a checked replacement body"),
         ("emit", "Export a checked model to Rattle, AnTT, C and WAT"),
@@ -91,7 +93,10 @@ def parser():
         sub = commands.add_parser(name, help=helptext)
         sub.add_argument("input", type=Path)
         if name == "run":
-            sub.add_argument("values", nargs="+", type=int)
+            sub.add_argument("values", nargs=argparse.REMAINDER)
+        if name == "build":
+            sub.add_argument("-o", "--out", required=True, type=Path)
+            sub.add_argument("--target", help="GOOS/GOARCH, e.g. linux/amd64")
         if name in ("infer", "repair", "emit"):
             sub.add_argument("-o", "--out", type=Path, required=name == "emit")
         if name in ("review", "lock"):
@@ -148,9 +153,23 @@ def run(a):
         if not current["violations"]:
             save(a.save, current)
         return dict(changed=changed, **current), bool(changed or current["violations"])
+    if a.cmd == "build":
+        return compile_app(a.input, a.out, a.target), False
+    if (
+        a.cmd in ("check", "run")
+        and a.input.suffix == ".rbx"
+        and is_app(a.input.read_text(encoding="utf8"))
+    ):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / ("app.exe" if sys.platform == "win32" else "app")
+            info = compile_app(a.input, out)
+            del info["binary"]
+            if a.cmd == "run":
+                return None, subprocess.run([str(out), *a.values]).returncode
+            return dict(info, scope="native type and build check"), False
     m = Model(load_program(a.input))
     if a.cmd == "run":
-        return {"result": execute(m, a.values)}, False
+        return {"result": execute(m, [int(v) for v in a.values])}, False
     if a.cmd == "infer":
         proposal = m.infer()
         save(a.out, program_output(a.out, proposal))
@@ -192,6 +211,8 @@ def main(argv=None):
         return serve(sys.stdin.buffer, sys.stdout.buffer)
     try:
         result, fail = run(a)
+        if result is None:
+            return fail
         print(json.dumps(result, indent=2))
         return 2 if fail else 0
     except (

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rattlebench"
-version = "0.1.0"
-description = "Counterexamples, contract synthesis and assumption review for Rattle"
+version = "0.2.0"
+description = "RBX native compiler, scalar contract synthesis and Rattle source review"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -21,7 +21,7 @@ rattlebench = "rattlebench.cli:main"
 packages = ["rattlebench"]
 
 [tool.setuptools.package-data]
-rattlebench = ["*.html"]
+rattlebench = ["*.html", "*.go"]
 
 [tool.ruff]
 line-length = 100

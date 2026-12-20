@@ -7,6 +7,7 @@ import z3
 from .audit import build_notes, source_notes
 from .language import parse_program
 from .model import Model
+from .native import is_app, parse_app
 from .rattle import SIG, import_source, replace_body
 
 
@@ -14,6 +15,9 @@ def program_notes(text):
     if not text.strip():
         return
     try:
+        if is_app(text):
+            parse_app(text)
+            return
         m = Model(parse_program(text))
         issues = m.critique()
         if m.body is not None:
